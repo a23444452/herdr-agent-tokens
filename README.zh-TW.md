@@ -4,6 +4,8 @@
 
 [Herdr](https://herdr.dev) 的 Grok 和 Kimi token 用量：今天、7 天、30 天，從它們在本機的 session 檔讀取。補上 [Agent Usage](https://github.com/stefanoginella/herdr-powertools/tree/main/packages/agent-usage) 沒有涵蓋的兩個 agent（Agent Usage 只支援 Claude Code 和 Codex）。
 
+![herdr-agent-tokens](preview.png)
+
 - **側邊區塊**（`role: "side"`）：每個 agent 一行，例如 `Grok  today 18.0M  7d 28.0M  30d 28.0M`。點一下會打開對話框。每 5 分鐘更新一次。
 - **對話框**（命令面板搜尋「Agent tokens」）：每個 agent 顯示今天／7 天／30 天的總量、30 天內輸入、快取讀取和輸出的比例、最近 14 天的長條圖，以及用量最多的專案和模型。右上角有 Refresh 按鈕。
 

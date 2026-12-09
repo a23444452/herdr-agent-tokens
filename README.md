@@ -4,6 +4,8 @@ English | [繁體中文](README.zh-TW.md)
 
 Grok and Kimi token usage for [Herdr](https://herdr.dev): today, 7 days and 30 days, read from their local session files. It fills the gap next to [Agent Usage](https://github.com/stefanoginella/herdr-powertools/tree/main/packages/agent-usage), which covers Claude Code and Codex.
 
+![herdr-agent-tokens](preview.png)
+
 - **Side block** (`role: "side"`): one line per agent — `Grok  today 18.0M  7d 28.0M  30d 28.0M`. Click it for the dialog. Refreshes every 5 minutes.
 - **Dialog** ("Agent tokens" in the command palette): per agent, today / 7 / 30 days, the 30-day split of input, cache read and output, a 14-day bar chart, and the top projects and models. A Refresh button.
 
