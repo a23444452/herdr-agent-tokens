@@ -1,4 +1,4 @@
-// Grok and Kimi token usage: today, 7 and 30 days, from their local session files.
+// Grok, Kimi and Antigravity token usage: today, 7 and 30 days, from their local session files.
 // props: {role: "side"} for a small block (two lines, click for the dialog); without it, the dialog.
 // collect.mjs (Node 18+) does the reading; its result is shared as "agent-tokens.snapshot" so every
 // copy shows the latest one.
@@ -10,9 +10,11 @@ import { exec, appHome, run, theme, props, settings, shared, setShared, closeOve
 const SNAPSHOT = "agent-tokens.snapshot";
 const EVERY_MS = 5 * 60_000;
 const TIMEOUT_MS = 60_000;
+// `short` is the side block's label, where width is tight.
 const AGENTS = [
-  { id: "grok", label: "Grok" },
-  { id: "kimi", label: "Kimi" },
+  { id: "grok", label: "Grok", short: "Grok" },
+  { id: "kimi", label: "Kimi", short: "Kimi" },
+  { id: "antigravity", label: "Antigravity", short: "Agy" },
 ];
 const MONO = () => settings()?.font_family ?? "JetBrains Mono";
 
@@ -77,7 +79,7 @@ export default class AgentTokens extends View {
         .child(div().text_size(11).text_color(t.dim).child(label))
         .child(div().w(46).font_family(mono).text_size(11).text_color(t.foreground).child(fmt(n)));
       return h_flex().id(`tok-${a.id}`).gap(10).items_center()
-        .child(div().w(34).flex_none().text_size(11.5).text_color(t.muted).child(a.label))
+        .child(div().w(34).flex_none().text_size(11.5).text_color(t.muted).child(a.short))
         .when(!x?.found, (el) => el.child(div().text_size(11).text_color(t.dim).child(s ? "no sessions" : "…")))
         .when(Boolean(x?.found), (el) => el.child(cell("today", x.today)).child(cell("7d", x.d7)).child(cell("30d", x.d30)));
     };
@@ -141,6 +143,6 @@ export default class AgentTokens extends View {
             .hover((st) => st.bg(t.hover)).on_click(() => closeOverlay(overlay)).child("Close")))))
       .children(AGENTS.map((a) => this.section(t, a, s?.agents?.[a.id])))
       .child(div().text_size(11).text_color(t.dim)
-        .child("From local session files: Grok ~/.grok/agent-host/sessions, Kimi ~/.kimi-code/sessions. Tokens only: no plan limits or prices are stored locally."));
+        .child("From local session files: Grok ~/.grok/agent-host/sessions, Kimi ~/.kimi-code/sessions, Antigravity ~/.gemini/antigravity-cli/brain. Tokens only: no plan limits or prices are stored locally."));
   }
 }

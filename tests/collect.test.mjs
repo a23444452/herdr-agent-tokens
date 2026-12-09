@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseKimiWire, parseGrokUsage, summarize, collect, projectName } from "../mods/agent-tokens/collect.mjs";
+import { parseKimiWire, parseGrokUsage, parseAntigravityTranscript, uriToPath, summarize, collect, projectName } from "../mods/agent-tokens/collect.mjs";
 
 const DAY = 86_400_000;
 // A fixed "now": 2026-12-09 15:00 local time.
@@ -152,4 +152,55 @@ test("collect: reads both homes from disk and reports a missing one", async () =
   assert.equal(again.agents.grok.found, true);
   assert.equal(again.agents.grok.d7, 10);
   assert.deepEqual(again.agents.grok.projects30, [["api", 10]]);
+});
+
+test("antigravity: PLANNER_RESPONSE steps, cache read added to input, others skipped", () => {
+  const iso = (daysAgo, hour) => new Date(at(daysAgo, hour)).toISOString();
+  const text = [
+    JSON.stringify({ type: "USER_INPUT", created_at: iso(0, 9), content: "hi" }),
+    JSON.stringify({ type: "PLANNER_RESPONSE", created_at: iso(0, 9), model: "gemini-4-neon-medium", input_tokens: 2193, cache_read_tokens: 15886, output_tokens: 369, thinking: "…" }),
+    JSON.stringify({ type: "PLANNER_RESPONSE", created_at: iso(1, 9), input_tokens: 10, output_tokens: 2 }),
+    JSON.stringify({ type: "PLANNER_RESPONSE", created_at: "bad", input_tokens: 1, output_tokens: 1 }),
+    JSON.stringify({ type: "PLANNER_RESPONSE", created_at: iso(0, 9), content: "no usage" }),
+    JSON.stringify({ type: "GENERIC", created_at: iso(0, 9), input_tokens: 99 }),
+    "not json",
+  ].join("\n");
+
+  assert.deepEqual(parseAntigravityTranscript(text, "/w/app"), [
+    { agent: "antigravity", t: at(0, 9), model: "gemini-4-neon-medium", project: "/w/app", input: 18079, output: 369, cacheRead: 15886, total: 18448 },
+    { agent: "antigravity", t: at(1, 9), model: "(unknown)", project: "/w/app", input: 10, output: 2, cacheRead: 0, total: 12 },
+  ]);
+});
+
+test("uriToPath: file URIs to paths, anything else to null", () => {
+  assert.equal(uriToPath("file:///Users/a/Agent%20Relay%20Hub"), "/Users/a/Agent Relay Hub");
+  assert.equal(uriToPath("https://example.com/x"), null);
+  assert.equal(uriToPath(42), null);
+});
+
+test("collect: reads Antigravity transcripts, with the project when the summaries database is readable", async () => {
+  const home = mkdtempSync(join(tmpdir(), "agent-tokens-agy-"));
+  const root = join(home, ".gemini", "antigravity-cli");
+  const logs = join(root, "brain", "conv-1", ".system_generated", "logs");
+  mkdirSync(logs, { recursive: true });
+  writeFileSync(join(logs, "transcript_full.jsonl"),
+    JSON.stringify({ type: "PLANNER_RESPONSE", created_at: new Date(at(0)).toISOString(), model: "g", input_tokens: 5, cache_read_tokens: 5, output_tokens: 1 }) + "\n");
+  mkdirSync(join(root, "brain", "conv-empty", "scratch"), { recursive: true });
+
+  let sqlite = null;
+  try { sqlite = await import("node:sqlite"); } catch {}
+  if (sqlite) {
+    const db = new sqlite.DatabaseSync(join(root, "conversation_summaries.db"));
+    db.exec("create table conversation_summaries (conversation_id text, workspace_uris text)");
+    db.prepare("insert into conversation_summaries values (?, ?)").run("conv-1", JSON.stringify(["file:///w/my%20app"]));
+    db.close();
+  }
+
+  const result = await collect({ home, now: NOW });
+  const a = result.agents.antigravity;
+
+  assert.equal(a.found, true);
+  assert.equal(a.today, 11);
+  assert.deepEqual(a.projects30, [[sqlite ? "my app" : "(none)", 11]]);
+  assert.deepEqual(result.errors, []);
 });

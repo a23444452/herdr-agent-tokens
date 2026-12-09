@@ -1,4 +1,4 @@
-// Grok and Kimi token usage from their local session files, summed by local day.
+// Grok, Kimi and Antigravity token usage from their local session files, summed by local day.
 // Run with Node 18+: prints one JSON document on stdout. Reads only; no network.
 //
 //   Kimi Code: ~/.kimi-code/sessions/<dir>/<session>/agents/<agent>/wire.jsonl
@@ -8,6 +8,10 @@
 //     from <session>/state.json.
 //   Grok Build: ~/.grok/agent-host/sessions/<id>/usage.json turns[] (endedAt, modelUsage) and
 //     <id>/meta.json workspacePaths[0] for the project.
+//   Antigravity CLI: ~/.gemini/antigravity-cli/brain/<conversation>/.system_generated/logs/
+//     transcript_full.jsonl "PLANNER_RESPONSE" steps (created_at, model, input_tokens,
+//     cache_read_tokens apart from input_tokens, output_tokens). The project is the first of
+//     conversation_summaries.db workspace_uris, read with node:sqlite (Node 22.5+) when present.
 
 import { promises as fs } from "node:fs";
 import os from "node:os";
@@ -59,6 +63,29 @@ export function parseGrokUsage(doc, project) {
     }
   }
   return out;
+}
+
+export function parseAntigravityTranscript(text, project) {
+  const out = [];
+  for (const line of text.split("\n")) {
+    if (!line.includes('"PLANNER_RESPONSE"')) continue;
+    let o;
+    try { o = JSON.parse(line); } catch { continue; }
+    if (o?.type !== "PLANNER_RESPONSE" || o.input_tokens === undefined) continue;
+    const t = Date.parse(o.created_at);
+    if (!Number.isFinite(t)) continue;
+    const parts = [count(o.input_tokens), count(o.cache_read_tokens), count(o.output_tokens)];
+    if (parts.some(Number.isNaN)) continue;
+    const [fresh, cacheRead, output] = parts;
+    const input = fresh + cacheRead;
+    out.push({ agent: "antigravity", t, model: typeof o.model === "string" ? o.model : "(unknown)", project, input, output, cacheRead, total: input + output });
+  }
+  return out;
+}
+
+export function uriToPath(uri) {
+  if (typeof uri !== "string" || !uri.startsWith("file://")) return null;
+  try { return decodeURIComponent(new URL(uri).pathname); } catch { return null; }
 }
 
 export function projectName(cwd, home) {
@@ -157,11 +184,49 @@ async function grokRecords(home, errors) {
   return { found: await exists(root), records: out };
 }
 
+// conversation id -> its first workspace folder; empty when node:sqlite or the database is missing.
+async function antigravityProjects(root) {
+  const projects = new Map();
+  const file = path.join(root, "conversation_summaries.db");
+  if (!(await exists(file))) return projects;
+  let db;
+  try {
+    const { DatabaseSync } = await import("node:sqlite");
+    db = new DatabaseSync(file, { readOnly: true });
+    for (const r of db.prepare("SELECT conversation_id, workspace_uris FROM conversation_summaries").all()) {
+      let uris;
+      try { uris = JSON.parse(r.workspace_uris); } catch { continue; }
+      const p = Array.isArray(uris) ? uriToPath(uris[0]) : null;
+      if (p) projects.set(r.conversation_id, p);
+    }
+  } catch {
+    // Older Node or an unreadable database: usage is still counted, without projects.
+  } finally {
+    try { db?.close(); } catch {}
+  }
+  return projects;
+}
+
+async function antigravityRecords(home, errors) {
+  const root = path.join(home, ".gemini", "antigravity-cli");
+  const projects = await antigravityProjects(root);
+  const out = [];
+  for (const conv of await dirs(path.join(root, "brain"))) {
+    const file = path.join(conv, ".system_generated", "logs", "transcript_full.jsonl");
+    try {
+      out.push(...parseAntigravityTranscript(await fs.readFile(file, "utf8"), projects.get(path.basename(conv)) ?? null));
+    } catch (e) {
+      if (e?.code !== "ENOENT") errors.push("antigravity: a transcript could not be read");
+    }
+  }
+  return { found: await exists(path.join(root, "brain")), records: out };
+}
+
 export async function collect({ home = os.homedir(), now = Date.now() } = {}) {
   const errors = [];
-  const [kimi, grok] = await Promise.all([kimiRecords(home, errors), grokRecords(home, errors)]);
+  const [kimi, grok, antigravity] = await Promise.all([kimiRecords(home, errors), grokRecords(home, errors), antigravityRecords(home, errors)]);
   const agent = (x) => ({ found: x.found, ...summarize(x.records, now, home) });
-  return { v: 1, at: now, agents: { grok: agent(grok), kimi: agent(kimi) }, errors: [...new Set(errors)] };
+  return { v: 1, at: now, agents: { grok: agent(grok), kimi: agent(kimi), antigravity: agent(antigravity) }, errors: [...new Set(errors)] };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

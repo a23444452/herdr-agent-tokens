@@ -2,5 +2,5 @@
   "place": "none",
   "title": "Agent tokens",
   "overlay": { "kind": "dialog", "width": 760, "height": 0.85 },
-  "palette": [{ "title": "Agent tokens", "command": "mod.open", "args": { "name": "agent-tokens" }, "group": "Usage", "words": "grok kimi tokens usage" }]
+  "palette": [{ "title": "Agent tokens", "command": "mod.open", "args": { "name": "agent-tokens" }, "group": "Usage", "words": "grok kimi antigravity gemini tokens usage" }]
 }
